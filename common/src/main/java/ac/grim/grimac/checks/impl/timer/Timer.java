@@ -2,6 +2,7 @@ package ac.grim.grimac.checks.impl.timer;
 
 import ac.grim.grimac.api.config.ConfigManager;
 import ac.grim.grimac.checks.Check;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import ac.grim.grimac.checks.CheckData;
 import ac.grim.grimac.checks.type.PrePredictionPacketReceiveListener;
 import ac.grim.grimac.player.GrimPlayer;
@@ -23,6 +24,9 @@ public class Timer extends Check implements PrePredictionPacketReceiveListener {
     protected long clockDrift;
 
     protected boolean hasGottenMovementAfterTransaction = false;
+    // HapiAC: clients older than 1.21.2 have no tick-end packet; their movement count through protocol translation
+    // false flags often, so by default they are only alerted, not cancelled or set back
+    protected boolean alertOnlyOnOldClients = true;
 
     // Proof for this timer check
     // https://i.imgur.com/Hk2Wb6c.png
@@ -73,7 +77,7 @@ public class Timer extends Check implements PrePredictionPacketReceiveListener {
 
     public void doCheck(final PacketReceiveEvent event) {
         if (timerBalanceRealTime > System.nanoTime()) {
-            if (flag()) {
+            if (flag() && !(alertOnlyOnOldClients && player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2))) {
                 // Cancel the packet
                 if (shouldModifyPackets()) {
                     event.setCancelled(true);
@@ -109,5 +113,6 @@ public class Timer extends Check implements PrePredictionPacketReceiveListener {
     @Override
     public void onReload(@NotNull ConfigManager config) {
         clockDrift = (long) (config.getDoubleElse(getConfigName() + ".drift", 120.0) * 1e6);
+        alertOnlyOnOldClients = config.getBooleanElse("TimerA.alert-only-below-1-21-2", true);
     }
 }
